@@ -118,4 +118,124 @@ class PostsController extends Controller
         // return response()->json($response, 200);
         return view('posts/postRequestJson', ['result' => $response]);
     }
+
+        /**
+     * Ambil semua record post dari struktur XML (apa pun bentuk pembungkusnya).
+     */
+    private function findRows($node)
+    {
+        if (!is_array($node)) {
+            return [];
+        }
+
+        // satu record post
+        if (isset($node['id']) && isset($node['title'])) {
+            return [$node];
+        }
+
+        $rows = [];
+        foreach ($node as $child) {
+            $rows = array_merge($rows, $this->findRows($child));
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Ubah field kosong dari XML (berbentuk array) menjadi string kosong.
+     */
+    private function cleanRow($row)
+    {
+        foreach ($row as $key => $value) {
+            if (is_array($value)) {
+                $row[$key] = '';
+            }
+        }
+
+        return $row;
+    }
+
+    /**
+     * Make request to the Web Service XML with Get Request.
+     *
+     * @return view(HTML)
+     */
+    public function getRequestXml(Request $request)
+    {
+        $url = $this->baseUrl . '/posts';
+        $headers = [
+            'Accept: application/xml',
+            'Authorization: Bearer ' . $this->getToken(),
+        ];
+
+        // Initiate curl
+        $ch = curl_init();
+        // Will return the response, if false it print the response
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        // Set the url
+        curl_setopt($ch, CURLOPT_URL, $url);
+        // Set headers
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        // Execute
+        $result = curl_exec($ch);
+        // Closing
+        curl_close($ch);
+
+        // parse xml response from request to be php object
+        $parsedXml = new \SimpleXMLElement($result);
+
+        // restructure response
+        $array = json_decode(json_encode($parsedXml), true);
+        $response = array_map([$this, 'cleanRow'], $this->findRows($array));
+
+        // return response()->json($response, 200);
+        return view('posts/getRequestXml', ['results' => $response]);
+    }
+
+    /**
+     * Make request to the Web Service XML with Post Request.
+     *
+     * @return view(HTML)
+     */
+        public function postRequestXml(Request $request)
+    {
+        $url = $this->baseUrl . '/posts';
+        $headers = [
+            'Accept: application/xml',
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $this->getToken(),
+        ];
+        $data = array(
+            "title"   => "Ini adalah Title XML",
+            "content" => "Ini adalah Content XML",
+            "status"  => "published",
+            "user_id" => "5"
+        );
+
+        // Initiate curl
+        $ch = curl_init();
+        // Will return the response, if false it print the response
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        // Set the url
+        curl_setopt($ch, CURLOPT_URL, $url);
+        // Set headers
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        // Set post data (dikirim sebagai JSON, balasan tetap XML)
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
+        // Execute
+        $result = curl_exec($ch);
+        // Closing
+        curl_close($ch);
+
+        // parse xml response from request to be php object
+        $parsedXml = new \SimpleXMLElement($result);
+
+        // restructure response
+        $array = json_decode(json_encode($parsedXml), true);
+        $rows = array_map([$this, 'cleanRow'], $this->findRows($array));
+        $response = count($rows) ? $rows[0] : [];
+
+        // return response()->json($response, 200);
+        return view('posts/postRequestXml', ['result' => $response]);
+    }
 }
